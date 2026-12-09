@@ -1,0 +1,35 @@
+titulo: "Nombre del tema - Artista (cover)"
+preset: estilo-base
+
+# Opcional: si hay audio.wav, desfase en segundos respecto del master.
+# "auto" lo calcula por correlación con el audio de la cámara.
+sync_audio: auto
+
+clips:
+  - id: short-01
+    desde: "00:05"
+    hasta: "00:25"
+    formato: vertical          # vertical | horizontal | cuadrado
+    reencuadre: fondo-desenfocado  # centro | fondo-desenfocado
+    ideas:
+      - "zoom lento durante el verso"
+  - id: short-02
+    desde: "00:30"
+    hasta: "00:50"
+    formato: vertical
+    reencuadre: centro
+
+video_largo:
+  generar: true
+  intro: false
+  outro: false
+
+subtitulos:
+  activar: false
+  textos_propios:
+    - { en: "00:00", texto: "cover en Reaper" }
+
+copys:
+  nota: ""
+  propio: ""                   # si lo completás, se respeta y solo se adapta por red
+  hashtags: ["cover", "vocalcover"]

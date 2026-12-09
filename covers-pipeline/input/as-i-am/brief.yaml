@@ -1,0 +1,15 @@
+titulo: "As I Am - Dream Theater (cover)"
+preset: estilo-base
+sync_audio: auto
+# Fuentes en Drive (fase 4: se bajan solas). Falta ubicar el video.
+fuentes:
+  video: null                              # ¿dónde está el video? (no lo encontré en la carpeta AS I AM)
+  audio: 1WpF7e1lm1c5j3Ex400XPB14-sXyXsuVD # As I Am WAV.wav (mezcla)
+idea: "Cómo me gustaría que hubiera cantado LaBrie mi tema favorito + fotoburla LaBrie"
+clips: []        # COMPLETAR: fragmentos (o los propongo yo con el análisis de secciones)
+video_largo: { generar: true }
+subtitulos: { activar: false, textos_propios: [] }
+copys:
+  nota: "male version? / chiste LaBrie"
+  propio: ""
+  hashtags: ["dreamtheater", "progmetal", "vocalcover"]

@@ -1,0 +1,33 @@
+titulo: "La quiero a morir (live en la cocina)"
+preset: estilo-base
+# Video en Google Photos: https://photos.app.goo.gl/Cx61tUwGpWC3y2QLA (bajarlo a Drive)
+fuentes: { video: null, audio: null }
+# Borrador con tus notas del doc LA QUIERO A MORIR. "De 3:42 en adelante no vale la pena".
+clips:
+  - id: short-01
+    desde: "00:40"        # "creo que ahí va mejor"
+    hasta: "01:35"
+    formato: vertical
+    reencuadre: centro
+    ideas: ["1:21 MODO SEÑORA INTENSIFIES"]
+  - id: short-02
+    desde: "02:10"
+    hasta: "03:00"
+    formato: vertical
+    reencuadre: centro
+    ideas: ["2:13 ke ase + revolea el repasador (dejame en paz xd)", "2:51 la cámara medio pija"]
+  - id: short-03
+    desde: "03:00"
+    hasta: "03:46"
+    formato: vertical
+    reencuadre: centro
+    ideas: ["3:42 TREMENDO POLLO"]
+video_largo: { generar: true, desde: "00:40", hasta: "03:46" }
+subtitulos:
+  activar: false
+  textos_propios:
+    - { en: "00:41", texto: "micrófono... MODO SEÑORA ON" }
+    - { en: "01:21", texto: "-MODO SEÑORA INTENSIFIES-" }
+    - { en: "02:13", texto: "ke ase" }
+    - { en: "03:42", texto: "TREMENDO POLLO" }
+copys: { nota: "", propio: "", hashtags: ["livecover", "cocina", "rock"] }

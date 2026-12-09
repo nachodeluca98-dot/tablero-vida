@@ -1,0 +1,11 @@
+titulo: "Elevator Operator - Electric Callboy (cover, las dos voces)"
+preset: estilo-base
+sync_audio: auto
+# En la planilla figura "A CORREGIR AUDIO": confirmar cuál es la mezcla final.
+fuentes:
+  video: 1_9PAP06qX_8fUVVcX07VXM8d5TVCSP1B # VID_20260524_210153_411.mp4 (123 MB)
+  audio: 16mber2jnwbtXlKJC4m_VxH7uVpKx5-o2 # Nacho - Elevator Operator.wav (¿o ELEVATOR SINCRO bruno.wav?)
+clips: []        # COMPLETAR
+video_largo: { generar: true }
+subtitulos: { activar: false, textos_propios: [] }
+copys: { nota: "las dos voces en una toma", propio: "", hashtags: ["electriccallboy", "vocalcover", "screaming"] }

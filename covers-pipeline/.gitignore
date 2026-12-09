@@ -1,0 +1,10 @@
+# Los masters y renders no van al repo
+input/*/*.mp4
+input/*/*.mov
+input/*/*.wav
+input/*/*.mp3
+output/
+__pycache__/
+*.egg-info/
+.venv/
+input/prueba/

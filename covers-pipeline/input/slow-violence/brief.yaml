@@ -1,0 +1,10 @@
+titulo: "Slow Violence - Caligula's Horse (cover)"
+preset: estilo-base
+sync_audio: auto
+fuentes:
+  video: 1BdbWOO7s-mUMTfv8mtERySI0EEHk_dM0 # 20260414_203608.mp4 (2,6 GB)
+  audio: 1L2U5r7nYJ4BATyaH9aDfFRrrPAfMmQYo # Slow Violence WAV.wav
+clips: []        # COMPLETAR
+video_largo: { generar: true }
+subtitulos: { activar: false, textos_propios: [] }
+copys: { nota: "", propio: "", hashtags: ["caligulashorse", "progmetal", "vocalcover"] }

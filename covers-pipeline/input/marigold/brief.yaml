@@ -1,0 +1,10 @@
+titulo: "Marigold - Caligula's Horse (cover)"
+preset: estilo-base
+sync_audio: auto
+fuentes:
+  video: 1PbQECRSQROvtuLM4k3c71K-pzVU46dLz # 20260414_202308.mp4 (2 GB)
+  audio: 1qUxWkK9v6MMsKBPyQNl79MDOA-3uz4LC # Marigold WAV (2).wav
+clips: []        # COMPLETAR
+video_largo: { generar: true }
+subtitulos: { activar: false, textos_propios: [] }
+copys: { nota: "", propio: "", hashtags: ["caligulashorse", "progmetal", "vocalcover"] }

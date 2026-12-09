@@ -1,0 +1,7 @@
+titulo: "The Devil in I - Slipknot (live en el auto)"
+preset: estilo-base
+fuentes: { video: null, audio: null }   # no lo encontré en Drive
+clips: []        # COMPLETAR
+video_largo: { generar: true }
+subtitulos: { activar: false, textos_propios: [] }
+copys: { nota: "", propio: "", hashtags: ["slipknot", "carcover", "vocalcover"] }

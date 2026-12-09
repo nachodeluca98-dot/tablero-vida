@@ -1,0 +1,10 @@
+titulo: "False Providence - Monuments (cover)"
+preset: estilo-base
+sync_audio: auto
+fuentes:
+  video: null                              # en FALSE PROV RENDER solo hay audio
+  audio: 1Tj_wGLNH1J_-xjDw9CVxFJX8qqh43biE # FALSE PROV 1.wav
+clips: []        # COMPLETAR
+video_largo: { generar: true }
+subtitulos: { activar: false, textos_propios: [] }
+copys: { nota: "", propio: "", hashtags: ["monuments", "djent", "vocalcover"] }

@@ -1,0 +1,27 @@
+# Estilo base. Cuando apruebes un estilo, se guarda como preset nuevo.
+video:
+  fps: 30
+  crf: 18            # calidad H.264 (menor = mejor)
+  x264_preset: medium
+audio:
+  lufs: -14
+  true_peak: -1.0
+  lra: 11
+  bitrate: 320k
+  sample_rate: 48000
+  fade_in: 0.05      # segundos, evita clicks al cortar
+  fade_out: 0.4
+reencuadre:
+  blur: 40           # intensidad del fondo desenfocado
+  brillo_fondo: -0.15
+texto:
+  fuente: "Inter"    # nombre de fontconfig o ruta a .ttf/.otf
+  tamano: 64         # px sobre 1080 de ancho
+  color: white
+  borde: 3
+  color_borde: black
+  duracion: 3        # segundos en pantalla por defecto
+  posicion_y: 0.12   # fracción del alto (arriba, fuera de la zona de botones)
+preview:
+  alto: 640
+  frames_clave: 6
