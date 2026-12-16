@@ -15,6 +15,10 @@ def _q(text: str) -> str:
 
 def _font(name: str) -> str:
     """Resuelve 'Familia:style=Peso' al archivo con fc-match (más confiable que font= en drawtext)."""
+    from .config import ROOT
+
+    if Path(name).suffix.lower() in (".ttf", ".otf") and not Path(name).is_absolute():
+        name = str(ROOT / name)
     if Path(name).suffix.lower() not in (".ttf", ".otf"):
         import shutil
         import subprocess
@@ -36,8 +40,32 @@ def espaciar(texto: str, n: int) -> str:
     return "\u2002\u2002".join(sep.join(word) for word in texto.split(" "))
 
 
-def ajustar(texto: str, size: int, ancho: int, factor: float = 0.62) -> int:
-    """Achica la fuente si el texto (estimado) no entra en `ancho` px."""
+def _resolver_fuente(name: str) -> str | None:
+    f = _font(name)
+    if f.startswith("fontfile="):
+        return f[len("fontfile='"):-1].replace("\\:", ":")
+    return None
+
+
+def medir(texto: str, size: int, fuente: str) -> int | None:
+    """Ancho real del texto en px con la fuente (PIL). None si no se puede medir."""
+    try:
+        from PIL import ImageFont
+    except ImportError:
+        return None
+    path = _resolver_fuente(fuente)
+    if not path:
+        return None
+    font = ImageFont.truetype(path, size)
+    return int(font.getlength(texto))
+
+
+def ajustar(texto: str, size: int, ancho: int, factor: float = 0.62, fuente: str | None = None) -> int:
+    """Achica la fuente si el texto no entra en `ancho` px (medido con la fuente si se puede)."""
+    if fuente:
+        w = medir(texto, size, fuente)
+        if w:
+            return int(size * min(1.0, ancho / w))
     est = sum(0.22 if ch in "\u2009" else 0.5 if ch == "\u2002" else factor for ch in texto) * size
     return int(size * min(1.0, ancho / max(est, 1)))
 
@@ -62,7 +90,7 @@ def grade_filters(look: dict) -> list[str]:
 
 def finish_filters(look: dict) -> list[str]:
     out = []
-    if look.get("vineta"):
+    if look.get("vineta") and not (look.get("efectos_intensos") or {}).get("vineta"):
         out.append(f"vignette=angle={look['vineta']}")
     if look.get("grano"):
         out.append(f"noise=alls={int(look['grano'])}:allf=t")
@@ -97,11 +125,13 @@ def zoom_expr(golpes: list[float], amt: float, decay: float, base_zoom: float, d
     partes = [f"{base_zoom - 1:.4f}*{T}/{dur:.3f}"] if base_zoom > 1 else []
     for g in golpes:
         # if() y no between()*exp(): antes del golpe exp() da infinito y 0*inf = NaN
-        partes.append(f"if(between({T},{g:.3f},{g + 4 * decay:.3f}),{amt}*exp(-({T}-{g:.3f})/{decay}),0)")
+        ataque = 0.07  # sube en 70 ms en vez de saltar: se siente como un empujón, no un corte
+        partes.append(f"if(between({T},{g:.3f},{g + 4 * decay:.3f}),"
+                      f"{amt}*(1-exp(-({T}-{g:.3f})/{ataque}))*exp(-({T}-{g:.3f})/{decay}),0)")
     return "1+" + "+".join(partes) if partes else "1"
 
 
-def scrim(W: int, H: int, dest: Path, alto: float = 0.34, opacidad: float = 0.6) -> Path:
+def scrim(W: int, H: int, dest: Path, alto: float = 0.34, opacidad: float = 0.6, abajo: bool = False) -> Path:
     """Degradé negro->transparente arriba, para que el texto se lea sobre cualquier fondo."""
     from .media import ffmpeg
 
@@ -109,7 +139,10 @@ def scrim(W: int, H: int, dest: Path, alto: float = 0.34, opacidad: float = 0.6)
     y = np.linspace(0, 1, h)
     a = (opacidad * (1 - y) ** 1.8 * 255).astype(np.uint8)  # caída suave, sin borde
     img = np.zeros((H, W, 4), np.uint8)
-    img[:h, :, 3] = a[:, None]
+    if abajo:
+        img[H - h:, :, 3] = a[::-1][:, None]
+    else:
+        img[:h, :, 3] = a[:, None]
     raw = dest.with_suffix(".rgba")
     raw.write_bytes(img.tobytes())
     ffmpeg("-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-i", str(raw), "-frames:v", "1", str(dest))
@@ -218,12 +251,21 @@ def deriva_expr(periodo: float, fase: float = 0.0) -> str:
             f"+0.15*sin(2*PI*{T}/{p * 0.377:.2f}+{fase + 0.4:.2f}))")
 
 
-def bandas_geom(layout: dict, W: int, H: int) -> tuple[int, int, int]:
-    """(ancho, alto, y) del video dentro del cuadro con bandas negras arriba y abajo."""
+def bandas_geom(layout: dict, W: int, H: int, src_w: int, src_h: int) -> tuple[int, int, int, float, float]:
+    """(ancho, alto, y, recorte_y0, recorte_alto) del video dentro del cuadro con bandas.
+
+    recorte_arriba / recorte_abajo: fracción del alto de la fuente que se saca arriba y abajo.
+    """
+    arriba = float(layout.get("recorte_arriba", 0.0))
+    abajo = float(layout.get("recorte_abajo", 0.0))
+    ch = src_h * (1 - arriba - abajo)
     vw = W
-    vh = int(W / float(layout.get("aspecto_video", 1.0))) // 2 * 2
-    y = int((H - vh) / 2 + H * float(layout.get("desplazar_y", 0.0))) // 2 * 2
-    return vw, vh, y
+    vh = min(H, int(W * ch / src_w)) // 2 * 2
+    if layout.get("alinear") == "abajo":
+        y = H - vh
+    else:
+        y = int((H - vh) / 2) // 2 * 2
+    return vw, vh, y, src_h * arriba, ch
 
 
 def bandas_textos(layout: dict, ctx: dict, W: int, H: int, vy: int, vh: int) -> list[str]:
@@ -233,7 +275,12 @@ def bandas_textos(layout: dict, ctx: dict, W: int, H: int, vy: int, vh: int) -> 
             f"min(1,(t-{layout.get('texto_desde', 0.3)})/{layout.get('texto_fade', 0.8)}))")
     sombra = f":shadowcolor=black@0.6:shadowx=0:shadowy={max(2, int(3 * esc))}"
     out = []
-    zonas = {"arriba": (0, vy), "abajo": (vy + vh, int(H * (1 - float(layout.get("margen_inferior", 0.15)))))}
+    lim = int(H * (1 - float(layout.get("margen_inferior", 0.12))))
+    if layout.get("abajo_sobre_video"):
+        abajo = (lim - int(H * float(layout.get("alto_texto_abajo", 0.10))), lim)
+    else:
+        abajo = (vy + vh, lim)
+    zonas = {"arriba": (0, vy), "abajo": abajo}
     for zona, (z0, z1) in zonas.items():
         lineas = []
         for item in layout.get(zona) or []:
@@ -241,7 +288,8 @@ def bandas_textos(layout: dict, ctx: dict, W: int, H: int, vy: int, vh: int) -> 
             if item.get("mayusculas", True):
                 txt = txt.upper()
             txt = espaciar(txt, int(item.get("tracking", 1)))
-            size = ajustar(txt, int(int(item.get("tamano", 80)) * esc), int(W * float(item.get("ancho_max", 0.9))), 0.66)
+            size = ajustar(txt, int(int(item.get("tamano", 80)) * esc), int(W * float(item.get("ancho_max", 0.86))), 0.66,
+                           item.get("fuente", "Inter:style=Bold"))
             lineas.append((txt, size, item))
         if not lineas:
             continue
@@ -253,4 +301,18 @@ def bandas_textos(layout: dict, ctx: dict, W: int, H: int, vy: int, vh: int) -> 
             out.append(f"drawtext={_font(item.get('fuente', 'Inter:style=Bold'))}:text='{_q(txt)}':fontsize={size}"
                        f":fontcolor={col}:alpha='{fade}':x=(w-text_w)/2:y={y}{sombra}")
             y += size + gap
+    return out
+
+
+def intensidad_filters(look: dict, I: str) -> list[str]:
+    """Color y viñeta que crecen en los tramos intensos (por frame, suave)."""
+    e = look.get("efectos_intensos") or {}
+    if not e or I == "0":
+        return []
+    out = []
+    c, sat, br = float(e.get("contraste", 0.08)), float(e.get("saturacion", 0.12)), float(e.get("brillo", 0.0))
+    out.append(f"eq=contrast='1+{c}*({I})':saturation='1+{sat}*({I})':brightness='{br}*({I})':eval=frame")
+    if e.get("vineta"):
+        base = str(look.get("vineta", "PI/4.3"))
+        out.append(f"vignette=angle='{base}+{float(e['vineta'])}*({I})':eval=frame")
     return out

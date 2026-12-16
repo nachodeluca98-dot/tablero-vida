@@ -117,9 +117,8 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
     FW, FH = W, H  # cuadro final
     if bandas:
         # Video recortado al centro de las bandas negras; el movimiento se aplica solo a esa ventana
-        W, H, vy = look_mod.bandas_geom(layout, FW, FH)
-        cy = float(layout.get("recorte_y", 0.5))
-        graph = (f"[0:v]crop=iw:min(ih\\,trunc(iw*{H}/{W}/2)*2):0:(ih-oh)*{cy},"
+        W, H, vy, cy0, ch = look_mod.bandas_geom(layout, FW, FH, info.width, info.height)
+        graph = (f"[0:v]crop=iw:{int(ch) // 2 * 2}:0:{int(cy0)},"
                  f"scale={W}:{H}:flags=lanczos,setsar=1[base]")
     else:
         graph = reframe_filter(W, H, job.reencuadre, info.width, info.height, estilo)
@@ -156,9 +155,12 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
         A = float(cam.get("deriva", 0.012)) * SW if cam else 0
         per = float(cam.get("periodo", 9.0))
         x = f"(iw-ow)/2+{A:.1f}*({I})*{look_mod.deriva_expr(per)}" if cam else "(iw-ow)/2"
-        y = f"(ih-oh)/2+{A * 0.6:.1f}*({I})*{look_mod.deriva_expr(per * 1.31, 2.1)}" if cam else "(ih-oh)/2"
+        ay = float(cam.get("ancla_y", 0.5))  # 0 = zoom anclado arriba, 0.5 = centro
+        y = (f"(ih-oh)*{ay}+{A * 0.6:.1f}*({I})*{look_mod.deriva_expr(per * 1.31, 2.1)}" if cam
+             else f"(ih-oh)*{ay}")
         chain.append(f"crop={SW}:{SH}:x='{x}':y='{y}'")
         chain.append(f"scale={W}:{H}:flags=lanczos")
+        chain += look_mod.intensidad_filters(lk, I)
         if g.get("flash"):
             en = "+".join(f"between(t,{x_:.3f},{x_ + 0.06:.3f})" for x_ in golpes) or "0"
             chain.append(f"drawbox=x=0:y=0:w=iw:h=ih:color=white@{g['flash']}:t=fill:enable='{en}'")
@@ -167,8 +169,15 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
     if bandas:
         graph += (f";[base]{','.join(chain)}[vid]"
                   f";color=c={layout.get('fondo', 'black')}:s={FW}x{FH}:r={fps:g}[bg]"
-                  f";[bg][vid]overlay=0:{vy}:shortest=1[base2]")
-        extra_inputs = ["bandas"]  # marca: la cadena sigue desde [base2]
+                  f";[bg][vid]overlay=0:{vy}:shortest=1[base1]")
+        if layout.get("degrade_abajo"):
+            scr = look_mod.scrim(FW, FH, tmp / f"scrim-abajo-{FW}x{FH}.png",
+                                 float(layout.get("degrade_alto", 0.28)), float(layout["degrade_abajo"]), abajo=True)
+            extra_inputs = ["-loop", "1", "-i", str(scr)]
+            graph += ";[2:v]format=rgba[scr];[base1][scr]overlay=0:0:shortest=1:format=auto[base2]"
+        else:
+            extra_inputs = ["bandas"]  # marca: la cadena sigue desde [base2]
+            graph = graph.replace("[base1]", "[base2]")
         ctx = dict(cover.brief.get("placa") or {})
         ctx.setdefault("titulo", cover.brief.get("titulo", ""))
         chain = look_mod.bandas_textos(layout, ctx, FW, FH, vy, H)

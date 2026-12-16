@@ -30,30 +30,47 @@ look:
   grano: 3
   zoom_lento: 1.0
   supersampleo: 2
-  camara:                 # movimiento sutil SOLO en los tramos más intensos (energía RMS)
+  camara:                 # movimiento SOLO en los tramos más intensos (energía RMS)
     percentil: 65
     suavizado: 2.0
     unir: 3.0
     min_dur: 4.0
-    rampa: 2.5            # entrada y salida con easing (smoothstep)
-    zoom: 0.04            # push-in máximo en lo intenso
-    deriva: 0.012         # paneo orgánico (fracción del ancho)
-    periodo: 9.0
-  golpes: {}              # sin punch-ins: se sentían robóticos
-  layout:                 # bandas negras arriba y abajo, video al medio (estilo del reel de Golem)
+    rampa: 2.0            # entrada y salida con easing (smoothstep)
+    zoom: 0.07            # push-in en lo intenso
+    deriva: 0.022         # paneo orgánico (fracción del ancho)
+    periodo: 7.5
+    ancla_y: 0.25         # el zoom come más de abajo que de arriba (no cortar la guitarra)
+  golpes:                 # empujones con ataque suave en los acentos, solo dentro de lo intenso
+    percentil: 88
+    separacion_min: 1.2
+    max: 60
+    zoom: 0.03
+    caida: 0.3
+    flash: 0
+    solo_en_intensos: true
+  efectos_intensos:       # el color y la viñeta "respiran" con la intensidad
+    contraste: 0.10
+    saturacion: 0.15
+    brillo: 0.0
+    vineta: 0.12          # viñeta un poco más cerrada en lo intenso
+  layout:                 # banda negra arriba, video grande abajo (inspirado en el reel de Golem)
     tipo: bandas
-    aspecto_video: 1.0    # 1.0 = cuadrado; 1.25 = más apaisado (bandas más grandes)
-    recorte_y: 0.42       # qué parte del plano vertical queda (0 = arriba, 1 = abajo)
-    desplazar_y: -0.01
+    recorte_arriba: 0.156 # sacar solo el techo: cortar apenas arriba de la guitarra
+    recorte_abajo: 0.0    # abajo no se recorta
+    alinear: abajo
     fondo: black
     margen_inferior: 0.12 # no poner texto debajo de esto (interfaz de las apps)
+    abajo_sobre_video: true
+    alto_texto_abajo: 0.09
+    degrade_abajo: 0.95   # degradé negro abajo para que el nombre de la banda se lea
+    degrade_alto: 0.36
     texto_desde: 0.3
     texto_fade: 0.8
     arriba:
-      - { texto: "{titulo}", fuente: "Inter:style=Bold", tamano: 112, tracking: 1 }
-      - { texto: "{subtitulo}", fuente: "Inter:style=Medium", tamano: 50, tracking: 3, color: "white@0.9" }
+      - { texto: "{titulo}", fuente: "fonts/Michroma-Regular.ttf", tamano: 74, tracking: 0 }
+      - { texto: "{subtitulo}", fuente: "fonts/Rajdhani-SemiBold.ttf", tamano: 50, tracking: 3, color: "white@0.9" }
     abajo:
-      - { texto: "{artista}", fuente: "Inter:style=ExtraBold", tamano: 130, tracking: 2 }
+      - { texto: "{artista}", fuente: "fonts/Michroma-Regular.ttf", tamano: 100, tracking: 0 }
   fundido_in: 0.6
   fundido_out: 2.0
   placa:                  # pensada para leerse en el celu (YouTube, IG, TikTok)
