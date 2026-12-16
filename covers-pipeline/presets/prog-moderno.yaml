@@ -40,6 +40,20 @@ look:
     deriva: 0.012         # paneo orgánico (fracción del ancho)
     periodo: 9.0
   golpes: {}              # sin punch-ins: se sentían robóticos
+  layout:                 # bandas negras arriba y abajo, video al medio (estilo del reel de Golem)
+    tipo: bandas
+    aspecto_video: 1.0    # 1.0 = cuadrado; 1.25 = más apaisado (bandas más grandes)
+    recorte_y: 0.42       # qué parte del plano vertical queda (0 = arriba, 1 = abajo)
+    desplazar_y: -0.01
+    fondo: black
+    margen_inferior: 0.12 # no poner texto debajo de esto (interfaz de las apps)
+    texto_desde: 0.3
+    texto_fade: 0.8
+    arriba:
+      - { texto: "{titulo}", fuente: "Inter:style=Bold", tamano: 112, tracking: 1 }
+      - { texto: "{subtitulo}", fuente: "Inter:style=Medium", tamano: 50, tracking: 3, color: "white@0.9" }
+    abajo:
+      - { texto: "{artista}", fuente: "Inter:style=ExtraBold", tamano: 130, tracking: 2 }
   fundido_in: 0.6
   fundido_out: 2.0
   placa:                  # pensada para leerse en el celu (YouTube, IG, TikTok)

@@ -216,3 +216,41 @@ def deriva_expr(periodo: float, fase: float = 0.0) -> str:
     p = periodo
     return (f"(0.55*sin(2*PI*{T}/{p:.2f}+{fase:.2f})+0.30*sin(2*PI*{T}/{p * 0.613:.2f}+{fase + 1.7:.2f})"
             f"+0.15*sin(2*PI*{T}/{p * 0.377:.2f}+{fase + 0.4:.2f}))")
+
+
+def bandas_geom(layout: dict, W: int, H: int) -> tuple[int, int, int]:
+    """(ancho, alto, y) del video dentro del cuadro con bandas negras arriba y abajo."""
+    vw = W
+    vh = int(W / float(layout.get("aspecto_video", 1.0))) // 2 * 2
+    y = int((H - vh) / 2 + H * float(layout.get("desplazar_y", 0.0))) // 2 * 2
+    return vw, vh, y
+
+
+def bandas_textos(layout: dict, ctx: dict, W: int, H: int, vy: int, vh: int) -> list[str]:
+    """Textos fijos en las bandas (como el reel de Golem): título arriba, banda abajo."""
+    esc = W / 1080
+    fade = (f"if(lt(t,{layout.get('texto_desde', 0.3)}),0,"
+            f"min(1,(t-{layout.get('texto_desde', 0.3)})/{layout.get('texto_fade', 0.8)}))")
+    sombra = f":shadowcolor=black@0.6:shadowx=0:shadowy={max(2, int(3 * esc))}"
+    out = []
+    zonas = {"arriba": (0, vy), "abajo": (vy + vh, int(H * (1 - float(layout.get("margen_inferior", 0.15)))))}
+    for zona, (z0, z1) in zonas.items():
+        lineas = []
+        for item in layout.get(zona) or []:
+            txt = str(item["texto"]).format(**ctx)
+            if item.get("mayusculas", True):
+                txt = txt.upper()
+            txt = espaciar(txt, int(item.get("tracking", 1)))
+            size = ajustar(txt, int(int(item.get("tamano", 80)) * esc), int(W * float(item.get("ancho_max", 0.9))), 0.66)
+            lineas.append((txt, size, item))
+        if not lineas:
+            continue
+        gap = int(18 * esc)
+        alto = sum(int(s * 1.0) for _, s, _ in lineas) + gap * (len(lineas) - 1)
+        y = z0 + max(0, (z1 - z0 - alto) // 2)
+        for txt, size, item in lineas:
+            col = item.get("color", "white")
+            out.append(f"drawtext={_font(item.get('fuente', 'Inter:style=Bold'))}:text='{_q(txt)}':fontsize={size}"
+                       f":fontcolor={col}:alpha='{fade}':x=(w-text_w)/2:y={y}{sombra}")
+            y += size + gap
+    return out

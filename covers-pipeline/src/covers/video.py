@@ -112,7 +112,17 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
     audio.loudnorm(raw, norm, estilo)
     # 2) Video
     lk = estilo.get("look") or {}
-    graph = reframe_filter(W, H, job.reencuadre, info.width, info.height, estilo)
+    layout = lk.get("layout") or {}
+    bandas = layout.get("tipo") == "bandas"
+    FW, FH = W, H  # cuadro final
+    if bandas:
+        # Video recortado al centro de las bandas negras; el movimiento se aplica solo a esa ventana
+        W, H, vy = look_mod.bandas_geom(layout, FW, FH)
+        cy = float(layout.get("recorte_y", 0.5))
+        graph = (f"[0:v]crop=iw:min(ih\\,trunc(iw*{H}/{W}/2)*2):0:(ih-oh)*{cy},"
+                 f"scale={W}:{H}:flags=lanczos,setsar=1[base]")
+    else:
+        graph = reframe_filter(W, H, job.reencuadre, info.width, info.height, estilo)
     if lk:
         grade = look_mod.grade_filters(lk)
         if grade:  # gradación sobre la fuente (más barato que sobre el 1080x1920)
@@ -154,7 +164,16 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
             chain.append(f"drawbox=x=0:y=0:w=iw:h=ih:color=white@{g['flash']}:t=fill:enable='{en}'")
     chain += look_mod.finish_filters(lk)
     extra_inputs: list[str] = []
-    if lk.get("placa"):
+    if bandas:
+        graph += (f";[base]{','.join(chain)}[vid]"
+                  f";color=c={layout.get('fondo', 'black')}:s={FW}x{FH}:r={fps:g}[bg]"
+                  f";[bg][vid]overlay=0:{vy}:shortest=1[base2]")
+        extra_inputs = ["bandas"]  # marca: la cadena sigue desde [base2]
+        ctx = dict(cover.brief.get("placa") or {})
+        ctx.setdefault("titulo", cover.brief.get("titulo", ""))
+        chain = look_mod.bandas_textos(layout, ctx, FW, FH, vy, H)
+        W, H = FW, FH
+    elif lk.get("placa"):
         # Degradé oscuro arriba mientras está la placa: el texto se lee sobre cualquier fondo
         t0, t1 = look_mod.placa_tiempos(lk)
         scr = look_mod.scrim(W, H, tmp / f"scrim-{W}x{H}.png", float(lk["placa"].get("scrim", 0.6)))
@@ -186,7 +205,7 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
                 "-profile:v", "high", "-movflags", "+faststart"]
         aenc = ["-c:a", "aac", "-b:a", estilo["audio"]["bitrate"]]
     dest.parent.mkdir(parents=True, exist_ok=True)
-    ffmpeg("-ss", f"{job.start:.4f}", "-t", f"{job.dur:.4f}", "-i", str(cover.master), "-i", str(norm), *extra_inputs,
+    ffmpeg("-ss", f"{job.start:.4f}", "-t", f"{job.dur:.4f}", "-i", str(cover.master), "-i", str(norm), *[a for a in extra_inputs if a != "bandas"],
            "-filter_complex_script", str(script), "-map", "[v]", "-map", "1:a",
            *venc, *aenc, "-t", f"{job.dur:.4f}", str(dest))
     return dest
