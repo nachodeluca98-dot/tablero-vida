@@ -14,9 +14,18 @@ def _q(text: str) -> str:
 
 
 def _font(name: str) -> str:
+    """Resuelve 'Familia:style=Peso' al archivo con fc-match (más confiable que font= en drawtext)."""
+    if Path(name).suffix.lower() not in (".ttf", ".otf"):
+        import shutil
+        import subprocess
+
+        if shutil.which("fc-match"):
+            r = subprocess.run(["fc-match", "-f", "%{file}", name], capture_output=True, text=True)
+            if r.returncode == 0 and r.stdout.strip():
+                name = r.stdout.strip()
     if Path(name).suffix.lower() in (".ttf", ".otf"):
         return f"fontfile='{_q(name)}'"
-    return f"font='{_q(name)}'"
+    return f"font='{name.split(':')[0]}'"
 
 
 def espaciar(texto: str, n: int) -> str:
@@ -92,49 +101,69 @@ def zoom_expr(golpes: list[float], amt: float, decay: float, base_zoom: float, d
     return "1+" + "+".join(partes) if partes else "1"
 
 
+def scrim(W: int, H: int, dest: Path, alto: float = 0.34, opacidad: float = 0.6) -> Path:
+    """Degradé negro->transparente arriba, para que el texto se lea sobre cualquier fondo."""
+    from .media import ffmpeg
+
+    h = int(H * alto)
+    y = np.linspace(0, 1, h)
+    a = (opacidad * (1 - y) ** 1.8 * 255).astype(np.uint8)  # caída suave, sin borde
+    img = np.zeros((H, W, 4), np.uint8)
+    img[:h, :, 3] = a[:, None]
+    raw = dest.with_suffix(".rgba")
+    raw.write_bytes(img.tobytes())
+    ffmpeg("-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}", "-i", str(raw), "-frames:v", "1", str(dest))
+    raw.unlink()
+    return dest
+
+
+def placa_tiempos(look: dict) -> tuple[float, float]:
+    p = look.get("placa") or {}
+    return float(p.get("desde", 0.6)), float(p.get("hasta", 5.5))
+
+
 def placas(look: dict, ctx: dict, W: int, H: int, dur: float) -> list[str]:
-    """Placa de título al inicio (y opcional al final). ctx: titulo, artista, creditos."""
+    """Placa de título al inicio. ctx: titulo, artista, creditos. Pensada para leerse en un celular."""
     p = look.get("placa") or {}
     if not p:
         return []
     out = []
     esc = W / 1080
     color = p.get("color", "white")
-    acento = p.get("acento", "0x5fd3e6")
-    t0, t1 = float(p.get("desde", 0.6)), float(p.get("hasta", 5.0))
+    acento = p.get("acento", "white")
+    t0, t1 = placa_tiempos(look)
     fade = 0.5
     alpha = (f"if(lt(t,{t0}),0,if(lt(t,{t0 + fade}),(t-{t0})/{fade},"
              f"if(lt(t,{t1 - fade}),1,if(lt(t,{t1}),({t1}-t)/{fade},0))))")
-    y0 = int(H * float(p.get("posicion_y", 0.11)))
-    # Zona útil horizontal: dejamos libre el borde derecho (botones de las apps)
-    cx = f"{int(W * 0.05)}+({int(W * 0.82)}-text_w)/2"
+    y0 = int(H * float(p.get("posicion_y", 0.09)))
+    zona = int(W * 0.82)  # libre el borde derecho (botones de las apps)
+    cx = f"{int(W * 0.05)}+({zona}-text_w)/2"
+    sombra = (f":shadowcolor=black@0.55:shadowx=0:shadowy={max(2, int(3 * esc))}"
+              f":borderw={max(1, int(2 * esc))}:bordercolor=black@0.35")
     lineas = [
-        (ctx.get("artista", "").upper(), p.get("fuente_artista", "Inter:style=SemiBold"), 34, acento, 6),
-        (ctx.get("titulo", "").upper(), p.get("fuente_titulo", "Inter Display:style=ExtraLight"), 84, color, 2),
-        (ctx.get("creditos", ""), p.get("fuente_creditos", "Inter:style=Light"), 30, color, 2),
+        (ctx.get("artista", "").upper(), p.get("fuente_artista", "Inter:style=SemiBold"), int(p.get("tamano_artista", 44)), acento, 4),
+        (ctx.get("titulo", "").upper(), p.get("fuente_titulo", "Inter:style=Bold"), int(p.get("tamano_titulo", 96)), color, 1),
+        (ctx.get("creditos", ""), p.get("fuente_creditos", "Inter:style=Medium"), int(p.get("tamano_creditos", 42)), color, 0),
     ]
     y = y0
     for i, (txt, fuente, size, col, track) in enumerate(lineas):
         if not txt:
             continue
-        txt = espaciar(txt, track if i < 2 else 0)
-        size = ajustar(txt, int(size * esc), int(W * 0.80))
-        out.append(
-            f"drawtext={_font(fuente)}:text='{_q(txt)}':fontsize={size}"
-            f":fontcolor={col}:alpha='{alpha}':x={cx}:y={y}"
-            f":shadowcolor=black@0.5:shadowx=0:shadowy=2"
-        )
-        y += int(size * 1.45)
+        txt = espaciar(txt, track)
+        size = ajustar(txt, int(size * esc), zona, 0.66)
+        out.append(f"drawtext={_font(fuente)}:text='{_q(txt)}':fontsize={size}:fontcolor={col}"
+                   f":alpha='{alpha}':x={cx}:y={y}{sombra}")
+        y += int(size * 1.35)
         if i == 1:  # línea fina bajo el título
-            lw = int(W * 0.18)
-            out.append(f"drawbox=x={int(W * 0.05) + (int(W * 0.82) - lw) // 2}:y={y}:w={lw}:h={max(2, int(2 * esc))}"
-                       f":color={acento}@0.9:t=fill:enable='between(t,{t0 + 0.2},{t1 - 0.2})'")
-            y += int(28 * esc)
+            lw = int(W * 0.16)
+            out.append(f"drawbox=x={int(W * 0.05) + (zona - lw) // 2}:y={y}:w={lw}:h={max(3, int(3 * esc))}"
+                       f":color={acento}@0.9:t=fill:enable='between(t,{t0 + 0.25},{t1 - 0.25})'")
+            y += int(30 * esc)
     tag = p.get("marca")
     if tag:  # firma chica que queda todo el video
-        out.append(f"drawtext={_font(p.get('fuente_creditos', 'Inter:style=Light'))}:text='{_q(espaciar(tag.upper(), 2))}'"
-                   f":fontsize={int(24 * esc)}:fontcolor={color}@0.55:x={int(W * 0.06)}:y={int(H * 0.045)}"
-                   f":enable='gte(t,{t1})'")
+        out.append(f"drawtext={_font(p.get('fuente_creditos', 'Inter:style=Medium'))}:text='{_q(espaciar(tag.upper(), 2))}'"
+                   f":fontsize={int(30 * esc)}:fontcolor={color}@0.8:x={int(W * 0.06)}:y={int(H * 0.05)}"
+                   f":enable='gte(t,{t1})'{sombra}")
     return out
 
 

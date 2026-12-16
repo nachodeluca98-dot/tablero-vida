@@ -42,12 +42,16 @@ look:
   golpes: {}              # sin punch-ins: se sentían robóticos
   fundido_in: 0.6
   fundido_out: 2.0
-  placa:
+  placa:                  # pensada para leerse en el celu (YouTube, IG, TikTok)
     desde: 0.6
     hasta: 5.5
-    posicion_y: 0.10
-    acento: "0x5fd3e6"
-    fuente_titulo: "Inter Display:style=ExtraLight"
+    posicion_y: 0.09
+    acento: "white"
+    scrim: 0.6            # degradé oscuro arriba mientras está la placa
+    fuente_titulo: "Inter:style=Bold"
     fuente_artista: "Inter:style=SemiBold"
-    fuente_creditos: "Inter:style=Light"
+    fuente_creditos: "Inter:style=Medium"
+    tamano_titulo: 96
+    tamano_artista: 44
+    tamano_creditos: 42
     marca: ""             # firma chica todo el video, ej. "Nach DeLuca"
