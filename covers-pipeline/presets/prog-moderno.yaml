@@ -20,30 +20,26 @@ texto:
 preview: { alto: 640, frames_clave: 6 }
 look:
   gradacion:
-    apagar_verde: true
-    eq: "contrast=1.18:gamma=0.88:saturation=0.78"
-    colorbalance: "rs=-0.04:gs=0.0:bs=0.07:rm=-0.02:bm=0.03:rh=0.03:bh=-0.02"
-    curvas: "all='0/0.03 0.25/0.18 0.75/0.82 1/0.97'"
-  vineta: "PI/4.2"
-  grano: 4
+    apagar_verde: false   # el verde queda: oscurecerlo bajaba la calidad
+    # Verde menos neón, piel más linda, contraste suave
+    verde_saturacion: -0.18
+    eq: "contrast=1.07:gamma=1.03:saturation=0.95"
+    colorbalance: "rh=0.03:gh=0.0:bh=-0.02:rs=-0.01:bs=0.02"
+    curvas: "all='0/0.02 0.25/0.22 0.75/0.79 1/0.98'"
+  vineta: "PI/4.3"        # negra, gradual hacia las esquinas
+  grano: 3
   zoom_lento: 1.0
+  supersampleo: 2
   camara:                 # movimiento sutil SOLO en los tramos más intensos (energía RMS)
-    percentil: 65         # el 35% más fuerte del tema
+    percentil: 65
     suavizado: 2.0
     unir: 3.0
     min_dur: 4.0
-    rampa: 1.5            # segundos de entrada/salida del movimiento
-    zoom: 0.05            # push-in máximo en lo intenso
-    deriva: 0.018         # paneo tipo cámara en mano (fracción del ancho)
-    periodo: 7.3
-  golpes:                 # punch-ins chiquitos en acentos, solo dentro de lo intenso
-    percentil: 90
-    separacion_min: 2.0
-    max: 40
-    zoom: 0.018
-    caida: 0.16
-    flash: 0
-    solo_en_intensos: true
+    rampa: 2.5            # entrada y salida con easing (smoothstep)
+    zoom: 0.04            # push-in máximo en lo intenso
+    deriva: 0.012         # paneo orgánico (fracción del ancho)
+    periodo: 9.0
+  golpes: {}              # sin punch-ins: se sentían robóticos
   fundido_in: 0.6
   fundido_out: 2.0
   placa:

@@ -40,6 +40,8 @@ def grade_filters(look: dict) -> list[str]:
         # Pared verde -> gris carbón sin recortar nada (más robusto que un chroma key con luz despareja)
         out.append("huesaturation=colors=g:saturation=-0.9:intensity=-0.45:strength=8")
         out.append("huesaturation=hue=-35:colors=g:saturation=-0.3:strength=4")
+    if g.get("verde_saturacion"):
+        out.append(f"huesaturation=colors=g:saturation={g['verde_saturacion']}:strength=6")
     if g.get("eq"):
         out.append(f"eq={g['eq']}")
     if g.get("colorbalance"):
@@ -168,10 +170,20 @@ def segmentos_intensos(wav: Path, cfg: dict) -> list[tuple[float, float]]:
 
 
 def intensidad_expr(segs: list[tuple[float, float]], rampa: float) -> str:
-    """0..1 por frame: sube y baja con rampas suaves en cada tramo intenso."""
+    """0..1 por frame con entrada y salida suaves (smoothstep), nada de rampas lineales."""
     T = "if(isnan(t),0,t)"
     if not segs:
         return "0"
-    partes = [f"if(between({T},{s:.2f},{e:.2f}),min(clip(({T}-{s:.2f})/{rampa},0,1),clip(({e:.2f}-{T})/{rampa},0,1)),0)"
-              for s, e in segs]
+    partes = []
+    for s, e in segs:
+        u = f"min(clip(({T}-{s:.2f})/{rampa},0,1),clip(({e:.2f}-{T})/{rampa},0,1))"
+        partes.append(f"if(between({T},{s:.2f},{e:.2f}),{u}*{u}*(3-2*{u}),0)")
     return "+".join(partes)
+
+
+def deriva_expr(periodo: float, fase: float = 0.0) -> str:
+    """Movimiento orgánico: suma de ondas lentas con períodos no múltiplos (no se nota el patrón)."""
+    T = "if(isnan(t),0,t)"
+    p = periodo
+    return (f"(0.55*sin(2*PI*{T}/{p:.2f}+{fase:.2f})+0.30*sin(2*PI*{T}/{p * 0.613:.2f}+{fase + 1.7:.2f})"
+            f"+0.15*sin(2*PI*{T}/{p * 0.377:.2f}+{fase + 0.4:.2f}))")

@@ -132,17 +132,23 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
     (tmp / f"{job.id}-analisis.txt").write_text(
         "intensos: " + ", ".join(f"{s:.1f}-{e:.1f}" for s, e in segs) + "\ngolpes: " + ", ".join(f"{x:.2f}" for x in golpes))
     if cam or golpes or float(lk.get("zoom_lento", 1.0)) > 1:
+        # Supersampleo: el movimiento se calcula al doble de resolución y después se baja.
+        # Así los pasos de 1 px quedan en medio px y el movimiento se ve fluido, no a saltitos.
+        ss = int(lk.get("supersampleo", 2))
+        SW, SH = W * ss, H * ss
         z = look_mod.zoom_expr(golpes, float(g.get("zoom", 0.0)), float(g.get("caida", 0.18)),
                                float(lk.get("zoom_lento", 1.0)), job.dur)
-        I = look_mod.intensidad_expr(segs, float(cam.get("rampa", 1.5)))
+        I = look_mod.intensidad_expr(segs, float(cam.get("rampa", 2.5)))
         if cam:
-            z = f"{z}+{float(cam.get('zoom', 0.05))}*({I})"
-        chain.append(f"scale=w='trunc({W}*({z})/2)*2':h=-2:eval=frame:flags=lanczos")
-        T = "if(isnan(t),0,t)"
-        A = float(cam.get("deriva", 0.018)) * W if cam else 0
-        x = f"(iw-ow)/2+{A:.1f}*({I})*sin(2*PI*{T}/{cam.get('periodo', 7.3)})" if cam else "(iw-ow)/2"
-        y = f"(ih-oh)/2+{A * 0.7:.1f}*({I})*sin(2*PI*{T}/{float(cam.get('periodo', 7.3)) * 0.71:.2f}+1)" if cam else "(ih-oh)/2"
-        chain.append(f"crop={W}:{H}:x='{x}':y='{y}'")
+            z = f"{z}+{float(cam.get('zoom', 0.04))}*({I})"
+        chain.append(f"scale={SW}:{SH}:flags=lanczos")
+        chain.append(f"scale=w='trunc({SW}*({z})/2)*2':h=-2:eval=frame:flags=bicubic")
+        A = float(cam.get("deriva", 0.012)) * SW if cam else 0
+        per = float(cam.get("periodo", 9.0))
+        x = f"(iw-ow)/2+{A:.1f}*({I})*{look_mod.deriva_expr(per)}" if cam else "(iw-ow)/2"
+        y = f"(ih-oh)/2+{A * 0.6:.1f}*({I})*{look_mod.deriva_expr(per * 1.31, 2.1)}" if cam else "(ih-oh)/2"
+        chain.append(f"crop={SW}:{SH}:x='{x}':y='{y}'")
+        chain.append(f"scale={W}:{H}:flags=lanczos")
         if g.get("flash"):
             en = "+".join(f"between(t,{x_:.3f},{x_ + 0.06:.3f})" for x_ in golpes) or "0"
             chain.append(f"drawbox=x=0:y=0:w=iw:h=ih:color=white@{g['flash']}:t=fill:enable='{en}'")
