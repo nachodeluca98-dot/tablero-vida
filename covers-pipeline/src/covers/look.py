@@ -1,0 +1,177 @@
+"""Look visual (gradación, grano, viñeta), placas de título y golpes a tempo.
+
+Todo se controla desde la clave `look:` del preset. Si el preset no trae `look`, no se aplica nada.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+
+def _q(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:").replace("%", "\\%")
+
+
+def _font(name: str) -> str:
+    if Path(name).suffix.lower() in (".ttf", ".otf"):
+        return f"fontfile='{_q(name)}'"
+    return f"font='{_q(name)}'"
+
+
+def espaciar(texto: str, n: int) -> str:
+    """Tracking amplio a mano (drawtext no tiene letter-spacing)."""
+    if n <= 0:
+        return texto
+    sep = "\u2009" * n          # espacio fino: tracking prolijo sin abrir de más
+    return "\u2002\u2002".join(sep.join(word) for word in texto.split(" "))
+
+
+def ajustar(texto: str, size: int, ancho: int, factor: float = 0.62) -> int:
+    """Achica la fuente si el texto (estimado) no entra en `ancho` px."""
+    est = sum(0.22 if ch in "\u2009" else 0.5 if ch == "\u2002" else factor for ch in texto) * size
+    return int(size * min(1.0, ancho / max(est, 1)))
+
+
+def grade_filters(look: dict) -> list[str]:
+    out = []
+    g = look.get("gradacion") or {}
+    if g.get("apagar_verde"):
+        # Pared verde -> gris carbón sin recortar nada (más robusto que un chroma key con luz despareja)
+        out.append("huesaturation=colors=g:saturation=-0.9:intensity=-0.45:strength=8")
+        out.append("huesaturation=hue=-35:colors=g:saturation=-0.3:strength=4")
+    if g.get("eq"):
+        out.append(f"eq={g['eq']}")
+    if g.get("colorbalance"):
+        out.append(f"colorbalance={g['colorbalance']}")
+    if g.get("curvas"):
+        out.append(f"curves={g['curvas']}")
+    return out
+
+
+def finish_filters(look: dict) -> list[str]:
+    out = []
+    if look.get("vineta"):
+        out.append(f"vignette=angle={look['vineta']}")
+    if look.get("grano"):
+        out.append(f"noise=alls={int(look['grano'])}:allf=t")
+    return out
+
+
+def detectar_golpes(wav: Path, cfg: dict) -> list[float]:
+    """Acentos fuertes de la música (en segundos relativos al clip)."""
+    import librosa
+
+    y, sr = librosa.load(str(wav), sr=22050, mono=True)
+    env = librosa.onset.onset_strength(y=y, sr=sr)
+    frames = librosa.onset.onset_detect(onset_envelope=env, sr=sr, units="frames")
+    if len(frames) == 0:
+        return []
+    fuerza = env[frames]
+    umbral = np.percentile(fuerza, float(cfg.get("percentil", 92)))
+    cand = sorted(((float(f), float(s)) for f, s in zip(librosa.frames_to_time(frames, sr=sr), fuerza)
+                   if s >= umbral), key=lambda x: -x[1])
+    sep, elegidos = float(cfg.get("separacion_min", 2.0)), []
+    for t, _ in cand:
+        if all(abs(t - e) >= sep for e in elegidos):
+            elegidos.append(t)
+        if len(elegidos) >= int(cfg.get("max", 40)):
+            break
+    return sorted(elegidos)
+
+
+def zoom_expr(golpes: list[float], amt: float, decay: float, base_zoom: float, dur: float) -> str:
+    """Expresión de escala por frame: zoom lento de fondo + punch-in que decae en cada golpe."""
+    T = "if(isnan(t),0,t)"  # en la configuración inicial t vale NAN
+    partes = [f"{base_zoom - 1:.4f}*{T}/{dur:.3f}"] if base_zoom > 1 else []
+    for g in golpes:
+        # if() y no between()*exp(): antes del golpe exp() da infinito y 0*inf = NaN
+        partes.append(f"if(between({T},{g:.3f},{g + 4 * decay:.3f}),{amt}*exp(-({T}-{g:.3f})/{decay}),0)")
+    return "1+" + "+".join(partes) if partes else "1"
+
+
+def placas(look: dict, ctx: dict, W: int, H: int, dur: float) -> list[str]:
+    """Placa de título al inicio (y opcional al final). ctx: titulo, artista, creditos."""
+    p = look.get("placa") or {}
+    if not p:
+        return []
+    out = []
+    esc = W / 1080
+    color = p.get("color", "white")
+    acento = p.get("acento", "0x5fd3e6")
+    t0, t1 = float(p.get("desde", 0.6)), float(p.get("hasta", 5.0))
+    fade = 0.5
+    alpha = (f"if(lt(t,{t0}),0,if(lt(t,{t0 + fade}),(t-{t0})/{fade},"
+             f"if(lt(t,{t1 - fade}),1,if(lt(t,{t1}),({t1}-t)/{fade},0))))")
+    y0 = int(H * float(p.get("posicion_y", 0.11)))
+    # Zona útil horizontal: dejamos libre el borde derecho (botones de las apps)
+    cx = f"{int(W * 0.05)}+({int(W * 0.82)}-text_w)/2"
+    lineas = [
+        (ctx.get("artista", "").upper(), p.get("fuente_artista", "Inter:style=SemiBold"), 34, acento, 6),
+        (ctx.get("titulo", "").upper(), p.get("fuente_titulo", "Inter Display:style=ExtraLight"), 84, color, 2),
+        (ctx.get("creditos", ""), p.get("fuente_creditos", "Inter:style=Light"), 30, color, 2),
+    ]
+    y = y0
+    for i, (txt, fuente, size, col, track) in enumerate(lineas):
+        if not txt:
+            continue
+        txt = espaciar(txt, track if i < 2 else 0)
+        size = ajustar(txt, int(size * esc), int(W * 0.80))
+        out.append(
+            f"drawtext={_font(fuente)}:text='{_q(txt)}':fontsize={size}"
+            f":fontcolor={col}:alpha='{alpha}':x={cx}:y={y}"
+            f":shadowcolor=black@0.5:shadowx=0:shadowy=2"
+        )
+        y += int(size * 1.45)
+        if i == 1:  # línea fina bajo el título
+            lw = int(W * 0.18)
+            out.append(f"drawbox=x={int(W * 0.05) + (int(W * 0.82) - lw) // 2}:y={y}:w={lw}:h={max(2, int(2 * esc))}"
+                       f":color={acento}@0.9:t=fill:enable='between(t,{t0 + 0.2},{t1 - 0.2})'")
+            y += int(28 * esc)
+    tag = p.get("marca")
+    if tag:  # firma chica que queda todo el video
+        out.append(f"drawtext={_font(p.get('fuente_creditos', 'Inter:style=Light'))}:text='{_q(espaciar(tag.upper(), 2))}'"
+                   f":fontsize={int(24 * esc)}:fontcolor={color}@0.55:x={int(W * 0.06)}:y={int(H * 0.045)}"
+                   f":enable='gte(t,{t1})'")
+    return out
+
+
+def segmentos_intensos(wav: Path, cfg: dict) -> list[tuple[float, float]]:
+    """Tramos de mayor energía (estribillos, breakdowns): ahí va el movimiento de cámara."""
+    import librosa
+
+    y, sr = librosa.load(str(wav), sr=22050, mono=True)
+    hop = 512
+    rms = librosa.feature.rms(y=y, hop_length=hop)[0]
+    win = max(1, int(float(cfg.get("suavizado", 2.0)) * sr / hop))
+    rms = np.convolve(rms, np.ones(win) / win, mode="same")
+    umbral = np.percentile(rms, float(cfg.get("percentil", 65)))
+    on = rms >= umbral
+    t = librosa.frames_to_time(np.arange(len(rms)), sr=sr, hop_length=hop)
+    segs, start = [], None
+    for ti, v in zip(t, on):
+        if v and start is None:
+            start = ti
+        elif not v and start is not None:
+            segs.append([start, ti])
+            start = None
+    if start is not None:
+        segs.append([start, float(t[-1])])
+    # unir huecos cortos y descartar tramos chiquitos
+    merged = []
+    for s, e in segs:
+        if merged and s - merged[-1][1] < float(cfg.get("unir", 3.0)):
+            merged[-1][1] = e
+        else:
+            merged.append([s, e])
+    return [(s, e) for s, e in merged if e - s >= float(cfg.get("min_dur", 4.0))]
+
+
+def intensidad_expr(segs: list[tuple[float, float]], rampa: float) -> str:
+    """0..1 por frame: sube y baja con rampas suaves en cada tramo intenso."""
+    T = "if(isnan(t),0,t)"
+    if not segs:
+        return "0"
+    partes = [f"if(between({T},{s:.2f},{e:.2f}),min(clip(({T}-{s:.2f})/{rampa},0,1),clip(({e:.2f}-{T})/{rampa},0,1)),0)"
+              for s, e in segs]
+    return "+".join(partes)

@@ -1,10 +1,19 @@
 titulo: "False Providence - Monuments (cover)"
-preset: estilo-base
-sync_audio: auto
+preset: prog-moderno
+sync_audio: 0            # verificado: el video arranca junto con el mp3 (desfase < 12 ms)
 fuentes:
-  video: null                              # en FALSE PROV RENDER solo hay audio
-  audio: 1Tj_wGLNH1J_-xjDw9CVxFJX8qqh43biE # FALSE PROV 1.wav
-clips: []        # COMPLETAR
-video_largo: { generar: true }
+  video: subido en la sesión (20260414_204324.mp4)
+  audio: subido en la sesión (False_Providence_v2_mp3.mp3)
+placa:
+  titulo: "False Providence"
+  artista: "Monuments"
+  creditos: "vocal cover · Nach DeLuca"
+clips:
+  - id: vertical-completo
+    desde: "00:00"
+    hasta: "03:00"   # después del 3:00 ya no canto
+    formato: vertical
+    reencuadre: centro
+video_largo: { generar: false }   # el plano es vertical; horizontal solo si lo pedís
 subtitulos: { activar: false, textos_propios: [] }
-copys: { nota: "", propio: "", hashtags: ["monuments", "djent", "vocalcover"] }
+copys: { nota: "", propio: "", hashtags: ["monuments", "djent", "progmetal", "vocalcover"] }

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import audio
+from . import audio, look as look_mod
 from .config import FORMATOS, Cover, tc
 from .media import ffmpeg, probe
 
@@ -57,7 +57,7 @@ def reframe_filter(W: int, H: int, modo: str, src_w: int, src_h: int, estilo: di
     """Devuelve un filtergraph que toma [0:v] y deja [base] en WxH."""
     same_aspect = abs(src_w / src_h - W / H) < 0.01
     if modo == "centro" or same_aspect:
-        return f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1[base]"
+        return f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},setsar=1[base]"
     r = estilo["reencuadre"]
     blur = int(r.get("blur", 40))
     small_w, small_h = W // 4 // 2 * 2, H // 4 // 2 * 2  # desenfocar en chico es mucho más rápido
@@ -111,8 +111,52 @@ def render(cover: Cover, job: Job, offset: float, preview: bool = False, log=pri
     norm = tmp / f"{job.id}-norm.wav"
     audio.loudnorm(raw, norm, estilo)
     # 2) Video
+    lk = estilo.get("look") or {}
     graph = reframe_filter(W, H, job.reencuadre, info.width, info.height, estilo)
-    chain = [f"fps={estilo['video']['fps']}"] + text_filters(job, W, H, estilo, tmp) + ["format=yuv420p"]
+    if lk:
+        grade = look_mod.grade_filters(lk)
+        if grade:  # gradación sobre la fuente (más barato que sobre el 1080x1920)
+            graph = graph.replace("[0:v]", f"[0:v]{','.join(grade)},", 1)
+    fps = info.fps if str(estilo["video"]["fps"]) == "original" else float(estilo["video"]["fps"])
+    chain = [f"fps={fps:g}"]
+    golpes: list[float] = []
+    segs: list[tuple[float, float]] = []
+    cam = lk.get("camara") or {}
+    if cam:
+        segs = look_mod.segmentos_intensos(norm, cam)
+    g = lk.get("golpes") or {}
+    if g:
+        golpes = look_mod.detectar_golpes(norm, g)
+        if g.get("solo_en_intensos") and segs:
+            golpes = [x for x in golpes if any(s <= x <= e for s, e in segs)]
+    (tmp / f"{job.id}-analisis.txt").write_text(
+        "intensos: " + ", ".join(f"{s:.1f}-{e:.1f}" for s, e in segs) + "\ngolpes: " + ", ".join(f"{x:.2f}" for x in golpes))
+    if cam or golpes or float(lk.get("zoom_lento", 1.0)) > 1:
+        z = look_mod.zoom_expr(golpes, float(g.get("zoom", 0.0)), float(g.get("caida", 0.18)),
+                               float(lk.get("zoom_lento", 1.0)), job.dur)
+        I = look_mod.intensidad_expr(segs, float(cam.get("rampa", 1.5)))
+        if cam:
+            z = f"{z}+{float(cam.get('zoom', 0.05))}*({I})"
+        chain.append(f"scale=w='trunc({W}*({z})/2)*2':h=-2:eval=frame:flags=lanczos")
+        T = "if(isnan(t),0,t)"
+        A = float(cam.get("deriva", 0.018)) * W if cam else 0
+        x = f"(iw-ow)/2+{A:.1f}*({I})*sin(2*PI*{T}/{cam.get('periodo', 7.3)})" if cam else "(iw-ow)/2"
+        y = f"(ih-oh)/2+{A * 0.7:.1f}*({I})*sin(2*PI*{T}/{float(cam.get('periodo', 7.3)) * 0.71:.2f}+1)" if cam else "(ih-oh)/2"
+        chain.append(f"crop={W}:{H}:x='{x}':y='{y}'")
+        if g.get("flash"):
+            en = "+".join(f"between(t,{x_:.3f},{x_ + 0.06:.3f})" for x_ in golpes) or "0"
+            chain.append(f"drawbox=x=0:y=0:w=iw:h=ih:color=white@{g['flash']}:t=fill:enable='{en}'")
+    chain += look_mod.finish_filters(lk)
+    if lk:
+        ctx = dict(cover.brief.get("placa") or {})
+        ctx.setdefault("titulo", cover.brief.get("titulo", ""))
+        chain += look_mod.placas(lk, ctx, W, H, job.dur)
+    chain += text_filters(job, W, H, estilo, tmp)
+    if lk.get("fundido_in"):
+        chain.append(f"fade=t=in:st=0:d={lk['fundido_in']}")
+    if lk.get("fundido_out"):
+        chain.append(f"fade=t=out:st={max(job.dur - lk['fundido_out'], 0):.3f}:d={lk['fundido_out']}")
+    chain.append("format=yuv420p")
     graph += f";[base]{','.join(chain)}[v]"
     script = tmp / f"{job.id}{'-preview' if preview else ''}.filter"
     script.write_text(graph, encoding="utf-8")

@@ -1,0 +1,47 @@
+# Metal progresivo moderno: oscuro, frío, contraste alto, acento cian, tipografía fina y espaciada.
+video: { fps: original, crf: 15, x264_preset: slow }   # sin pérdida visible: fps y calidad de la fuente
+audio:
+  lufs: -14
+  true_peak: -1.0
+  lra: 11
+  bitrate: 320k
+  sample_rate: 48000
+  fade_in: 0.05
+  fade_out: 2.5
+reencuadre: { blur: 40, brillo_fondo: -0.25 }
+texto:
+  fuente: "Inter:style=SemiBold"
+  tamano: 56
+  color: white
+  borde: 0
+  color_borde: black
+  duracion: 3
+  posicion_y: 0.12
+preview: { alto: 640, frames_clave: 6 }
+look:
+  gradacion:
+    apagar_verde: true
+    eq: "contrast=1.18:gamma=0.88:saturation=0.78"
+    colorbalance: "rs=-0.04:gs=0.0:bs=0.07:rm=-0.02:bm=0.03:rh=0.03:bh=-0.02"
+    curvas: "all='0/0.03 0.25/0.18 0.75/0.82 1/0.97'"
+  vineta: "PI/4.2"
+  grano: 7
+  zoom_lento: 1.06        # zoom muy lento a lo largo de todo el clip
+  golpes:                 # punch-in + flash en los acentos más fuertes (librosa)
+    percentil: 88
+    separacion_min: 2.5
+    max: 45
+    zoom: 0.035
+    caida: 0.16
+    flash: 0.12
+  fundido_in: 0.6
+  fundido_out: 2.0
+  placa:
+    desde: 0.6
+    hasta: 5.5
+    posicion_y: 0.10
+    acento: "0x5fd3e6"
+    fuente_titulo: "Inter Display:style=ExtraLight"
+    fuente_artista: "Inter:style=SemiBold"
+    fuente_creditos: "Inter:style=Light"
+    marca: ""             # firma chica todo el video, ej. "Nach DeLuca"
