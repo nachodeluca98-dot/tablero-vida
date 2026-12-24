@@ -5,6 +5,7 @@ import { TIPO_LABEL, km } from "@/components/vehiculos/comun";
 import { Sheet, Toast, type ToastData, api, guardarLocal, leerLocal } from "@/components/ui";
 import { AltaVehiculo, Bienvenida, EstadoInicialForm, PrimerosPasos } from "@/components/vehiculos/Onboarding";
 import { Ajustes, Gastos, Historial, Pendientes, Resumen } from "@/components/vehiculos/Secciones";
+import { calcularTramos, consumoTramo, fmtKmL } from "@/lib/vehiculos/tramos";
 
 const TABS = [
   { key: "resumen", label: "Resumen" },
@@ -75,6 +76,14 @@ export default function Vehiculos() {
     const recorrido = Math.max(...odos) - Math.min(...odos);
     return recorrido > 0 ? historial.reduce((s, h) => s + (h.monto ?? 0), 0) / recorrido : null;
   }, [historial]);
+
+  // consumo entre la última carga y la anterior, para tenerlo a mano en el encabezado
+  const ultimoTramo = useMemo(() => {
+    const cargas = det?.vehiculo?.cargas ?? [];
+    const tramos = calcularTramos(cargas);
+    const ult = [...cargas].filter((c: any) => tramos.has(c.id)).sort((a: any, b: any) => b.odometro - a.odometro)[0];
+    return ult ? tramos.get(ult.id)! : null;
+  }, [det]);
 
   async function onGuardado(resp: any, vid: string) {
     setCarga(c => ({ ...c, abierto: false }));
@@ -171,6 +180,20 @@ export default function Vehiculos() {
                   <div style={{ fontSize: 10, color: "var(--tx3)" }}>km{det.kmHoy !== v.kmActual ? " estimados" : ""}</div>
                 </div>
               </div>
+
+              {ultimoTramo && (() => {
+                const c = consumoTramo(ultimoTramo);
+                return (
+                  <button onClick={() => cambiarTab("resumen")} style={{ display: "flex", gap: 8, alignItems: "center", width: "100%", textAlign: "left", padding: "8px 12px", borderRadius: 10, background: "var(--pro-b)", borderColor: "rgba(56,189,248,.25)", marginTop: -4 }}>
+                    <span style={{ fontSize: 16 }}>⛽</span>
+                    <span style={{ fontSize: 12, color: "var(--tx2)", flex: 1, minWidth: 0 }}>
+                      Última carga: <b style={{ color: "var(--tx)" }}>{km(ultimoTramo.km)} km</b>{ultimoTramo.dias ? ` en ${ultimoTramo.dias} d` : ""} ·{" "}
+                      <b style={{ color: "var(--tx)" }}>{c.exacto ? "" : "≈"}{fmtKmL(c.kmL)} km/L</b>
+                      {ultimoTramo.costoKm ? ` · $${Math.round(ultimoTramo.costoKm).toLocaleString("es-AR")}/km` : ""}
+                    </span>
+                  </button>
+                );
+              })()}
 
               {activos.length > 0 && (
                 <Pendientes items={pendientes.filter(x => x.vehiculoId === v.id)} vehiculoId={v.id} variosVehiculos={false} onListo={refrescar} onToast={setToast} />

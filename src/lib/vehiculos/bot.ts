@@ -9,6 +9,7 @@ import {
 } from "./core";
 import { parsearMensaje, type Parseo } from "./parser";
 import { actualizarSeguro, confirmarSeguroMes, parsearMonto } from "./seguro";
+import { calcularTramos, textoTramo } from "./tramos";
 
 const PENDIENTE_ID = "vehiculos";
 const PENDIENTE_TTL_MS = 30 * 60 * 1000;
@@ -192,8 +193,12 @@ async function guardarCarga(p: Parseo, v: Vehiculo, raw: string, fuente: string,
   if (d.odometro != null && odometro == null) {
     lines.push("⚠️ No guardé el km porque era menor al último registrado.");
   }
+  const tramo = r ? calcularTramos(r.vehiculo.cargas).get(carga.id) : undefined;
   const punto = r?.rendimientos.find(x => x.cargaId === carga.id);
-  if (punto) {
+  if (tramo) {
+    lines.push(`🛣️ ${textoTramo(tramo)}`);
+    if (r?.rendimientoProm) lines.push(`📊 Promedio histórico: ${r.rendimientoProm.toFixed(1).replace(".", ",")} km/L`);
+  } else if (punto) {
     lines.push(`⛽ Rendimiento desde la última carga: <b>${punto.kmL.toFixed(1).replace(".", ",")} km/L</b>`);
     if (r?.rendimientoProm) lines.push(`📊 Promedio histórico: ${r.rendimientoProm.toFixed(1).replace(".", ",")} km/L`);
   } else if (!carga.tanqueLleno) {

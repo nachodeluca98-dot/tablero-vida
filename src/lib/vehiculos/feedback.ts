@@ -1,5 +1,6 @@
 // Mensajes de "valor inmediato" después de registrar algo desde la app (texto plano)
 import { TIPO_LABEL, describirVencimiento, fmtFecha, fmtKm, resumenVehiculo } from "./core";
+import { calcularTramos, consumoTramo, textoTramo } from "./tramos";
 
 const kmL = (n: number) => n.toFixed(1).replace(".", ",");
 
@@ -7,13 +8,20 @@ export async function feedbackCarga(vehiculoId: string, cargaId: string, tanqueL
   const r = await resumenVehiculo(vehiculoId);
   if (!r) return [];
   const out: string[] = [];
+  const tramo = calcularTramos(r.vehiculo.cargas).get(cargaId);
   const punto = r.rendimientos.find(p => p.cargaId === cargaId);
-  if (punto) {
-    const prom = r.rendimientoProm;
-    const comp = prom && r.rendimientos.length > 1
-      ? punto.kmL >= prom * 1.03 ? " (mejor que tu promedio)" : punto.kmL <= prom * 0.9 ? " (por debajo de tu promedio)" : ""
-      : "";
-    out.push(`⛽ Rendimiento: ${kmL(punto.kmL)} km/L${comp}`);
+  const prom = r.rendimientoProm;
+  if (tramo) {
+    out.push(`🛣️ ${textoTramo(tramo)}`);
+    const c = consumoTramo(tramo);
+    if (!c.exacto) out.push("⛽ Es aproximado: para el consumo exacto, llená el tanque en las dos cargas");
+    // el promedio incluye esta carga: se compara solo si hay historia previa
+    else if (prom && r.rendimientos.length > 1) {
+      if (c.kmL >= prom * 1.03) out.push(`📊 Mejor que tu promedio (${kmL(prom)} km/L)`);
+      else if (c.kmL <= prom * 0.9) out.push(`📊 Por debajo de tu promedio (${kmL(prom)} km/L)`);
+    }
+  } else if (punto) {
+    out.push(`⛽ Rendimiento: ${kmL(punto.kmL)} km/L`);
   } else if (!tanqueLleno) {
     out.push("⛽ Carga parcial: el rendimiento se mide en la próxima con tanque lleno");
   } else if (!conKm) {

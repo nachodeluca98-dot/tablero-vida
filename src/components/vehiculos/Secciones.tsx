@@ -5,6 +5,7 @@ import {
 } from "./comun";
 import { Campo, Stat, Tip, type ToastData, api, ymdLocal } from "@/components/ui";
 import { inferirTipo } from "@/lib/vehiculos/tipos";
+import { calcularTramos, consumoTramo, fmtKmL, type Tramo } from "@/lib/vehiculos/tramos";
 
 const DIA = 86400000;
 
@@ -233,6 +234,61 @@ function consumido(v: any, kmHoy: number | null): number | null {
   return r.length ? Math.max(...r) : null;
 }
 
+function EntreCargas({ cargas, promedio }: { cargas: any[]; promedio: number | null }) {
+  const tramos = useMemo(() => calcularTramos(cargas), [cargas]);
+  const recientes = [...cargas]
+    .filter(c => tramos.has(c.id))
+    .sort((a, b) => b.odometro - a.odometro)
+    .slice(0, 5)
+    .map(c => ({ c, t: tramos.get(c.id)! }));
+  if (!recientes.length) {
+    return (
+      <div className="card">
+        <div className="card-title">⛽ Entre cargas</div>
+        <div style={{ fontSize: 12, color: "var(--tx3)" }}>
+          {cargas.length ? "Con la próxima carga (decí los km) vas a ver cuánto recorriste y consumiste desde esta." : "Cargá los km en cada carga de nafta y acá vas a ver cuánto recorriste y consumiste entre una y otra."}
+        </div>
+      </div>
+    );
+  }
+  const { c: ult, t } = recientes[0];
+  const cons = consumoTramo(t);
+  const comp = promedio && cons.exacto ? (cons.kmL - promedio) / promedio : null;
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+        <span className="card-title" style={{ margin: 0 }}>⛽ Entre cargas</span>
+        <span style={{ fontSize: 11, color: "var(--tx3)" }}>última: {fecha(ult.fecha)}</span>
+      </div>
+      <div className="vh-grid2" style={{ marginBottom: 6 }}>
+        <div><div style={{ fontSize: 20, fontWeight: 700 }}>{km(t.km)} km</div><div style={{ fontSize: 11, color: "var(--tx3)" }}>recorridos{t.dias ? ` en ${t.dias} d` : ""}</div></div>
+        <div><div style={{ fontSize: 20, fontWeight: 700 }}>{cons.exacto ? "" : "≈"}{fmtKmL(cons.kmL)} km/L</div><div style={{ fontSize: 11, color: "var(--tx3)" }}>{cons.desdeLleno ? "desde el último tanque lleno" : `${fmtKmL(t.litros)} L cargados`}</div></div>
+        <div><div style={{ fontSize: 20, fontWeight: 700 }}>{t.costoKm ? pesos(t.costoKm) : "—"}</div><div style={{ fontSize: 11, color: "var(--tx3)" }}>por km en nafta</div></div>
+        <div>
+          <div style={{ fontSize: 20, fontWeight: 700, color: comp == null ? undefined : comp >= 0 ? "var(--sal-t)" : "var(--amb-t)" }}>
+            {comp == null ? "—" : `${comp >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(comp * 100))}%`}
+          </div>
+          <div style={{ fontSize: 11, color: "var(--tx3)" }}>{comp == null ? (cons.exacto ? "vs. tu promedio" : "sin comparar (aprox.)") : comp >= 0 ? "mejor que tu promedio" : "peor que tu promedio"}</div>
+        </div>
+      </div>
+      {!cons.exacto && <div style={{ fontSize: 11, color: "var(--tx3)", marginBottom: 6 }}>≈ Aproximado: alguna de las dos cargas no fue con tanque lleno.</div>}
+      {recientes.length > 1 && (
+        <div style={{ borderTop: "1px solid var(--bd)", paddingTop: 6 }}>
+          {recientes.slice(1).map(({ c, t: x }) => {
+            const cx = consumoTramo(x);
+            return (
+              <div key={c.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "4px 0", color: "var(--tx2)" }}>
+                <span>{fecha(c.fecha)}</span>
+                <span>{km(x.km)} km · <b style={{ color: "var(--tx)" }}>{cx.exacto ? "" : "≈"}{fmtKmL(cx.kmL)} km/L</b>{x.costoKm ? ` · ${pesos(x.costoKm)}/km` : ""}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Resumen({ det, gastoMes, costoKm, onCargarUltimo, onSeguro }: {
   det: any; gastoMes: number; costoKm: number | null; onCargarUltimo: (tipo: string) => void; onSeguro: () => void;
 }) {
@@ -246,6 +302,8 @@ export function Resumen({ det, gastoMes, costoKm, onCargarUltimo, onSeguro }: {
         <Stat label="Gasto del mes" value={pesos(gastoMes)} />
         <Stat label="Costo por km" value={costoKm ? pesos(costoKm) : "—"} sub="todo incluido" />
       </div>
+
+      <EntreCargas cargas={v.cargas} promedio={det.rendimientoProm} />
 
       <div className="card">
         <div className="card-title">Estado de mantenimiento</div>
@@ -299,7 +357,17 @@ const FILTROS = [
   { key: "rep", label: "🔩 Reparaciones" },
 ] as const;
 
+function LineaTramo({ t }: { t: Tramo }) {
+  const c = consumoTramo(t);
+  return (
+    <div style={{ fontSize: 11, color: "var(--pro-t)", marginTop: 2 }}>
+      ↳ {km(t.km)} km desde la anterior{t.dias ? ` (${t.dias} d)` : ""} · <b>{c.exacto ? "" : "≈"}{fmtKmL(c.kmL)} km/L</b>{c.desdeLleno ? " desde el último lleno" : ""}{t.costoKm ? ` · ${pesos(t.costoKm)}/km` : ""}
+    </div>
+  );
+}
+
 export function Historial({ historial, onBorrar }: { historial: any[]; onBorrar: (h: any) => void }) {
+  const tramos = useMemo(() => calcularTramos(historial.filter(h => h.kind === "carga")), [historial]);
   const [filtro, setFiltro] = useState<(typeof FILTROS)[number]["key"]>("todo");
   const [abierto, setAbierto] = useState<string | null>(null);
 
@@ -354,6 +422,7 @@ export function Historial({ historial, onBorrar }: { historial: any[]; onBorrar:
                         {h.kind === "carga" && h.estacion ? ` · ${h.estacion}` : ""}
                         {h.fuente === "voz" ? " · 🎙" : h.fuente === "texto" ? " · 💬" : h.fuente === "foto" ? " · 📷" : ""}
                       </div>
+                      {h.kind === "carga" && tramos.has(h.id) && <LineaTramo t={tramos.get(h.id)!} />}
                     </div>
                   </div>
                   {ab && (
